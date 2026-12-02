@@ -1,9 +1,10 @@
-/* PAR ORDO PRO — «Важно» · проверка оборудования v1.0.0
+/* PAR ORDO PRO — «Важно» · проверка оборудования v1.0.1
    Карточка «Важно» на главной стоит между «Номера и клиенты» и сменой (разметка и стили — в index.html):
-     Горелка печканы карап кой · Парогенератордун көрсөткүчүн карап кой · Катёлду карап кой · Көрсөткүчтөрдү карап кой
+     Проверьте горелку печи · Проверьте показания парогенератора · Проверьте котёл · Проверьте показания всех приборов
+   1.0.1: тексты карточки, окна и голоса — на русском языке.
    Пока смена открыта — каждые 30 минут от начала смены (через 30 мин, 1 ч, 1 ч 30 мин …):
-     • карточка «Важно» загорается и мигает, пока не нажмут «Карадым ✓»;
-     • всплывает окно «Важно» с тем же списком и кнопкой «Карадым ✓»;
+     • карточка «Важно» загорается и мигает, пока не нажмут «Проверено ✓»;
+     • всплывает окно «Важно» с тем же списком и кнопкой «Проверено ✓»;
      • светится кнопка Джарвиса, и Джарвис произносит текст вслух (голос — из настроек Джарвиса).
    Не подтвердили за 30 минут — следующее напоминание снова всплывает и звучит.
    Работает у персонала и администратора; в панели руководителя и у руководителя (только просмотр) — нет.
@@ -14,15 +15,15 @@
   'use strict';
   if (window.PAR_ORDO_SAFETY) return;
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var EVERY_MIN = 30;
   var EVERY_MS = EVERY_MIN * 60 * 1000;
   var KEY = 'po_safety_v1';
   var LINES = [
-    'Горелка печканы карап кой',
-    'Парогенератордун көрсөткүчүн карап кой',
-    'Катёлду карап кой',
-    'Көрсөткүчтөрдү карап кой'
+    'Проверьте горелку печи',
+    'Проверьте показания парогенератора',
+    'Проверьте котёл',
+    'Проверьте показания всех приборов'
   ];
   var ICONS = [
     '<path d="M12 3.5c.6 2.9 3.6 4.6 3.6 8.4A4.1 4.1 0 0 1 11.5 16c-2.3 0-4.1-1.8-4.1-4.1 0-1.6.8-2.9 2-3.9.2 1.4.9 2.2 1.7 2.6.2-2.6-.1-4.7.9-7.1Z"/><path d="M5 20h14"/>',
@@ -75,7 +76,7 @@
     card.classList.toggle('is-alert', pending);
     var next = document.getElementById('poSafetyNext');
     if (next) {
-      var text = info ? 'кийинкиси ' + hhmm(info.start + (slot + 1) * EVERY_MS) : 'ар ' + EVERY_MIN + ' мүнөт сайын';
+      var text = info ? 'Следующая проверка · ' + hhmm(info.start + (slot + 1) * EVERY_MS) : 'каждые ' + EVERY_MIN + ' минут';
       if (next.textContent !== text) next.textContent = text;
     }
   }
@@ -95,7 +96,7 @@
       '<div class="po-sfp-head"><span class="po-sfp-ic" aria-hidden="true">!</span>' +
       '<div><h2 id="poSafetyPopTitle">Важно</h2><span class="po-sfp-time"></span></div></div>' +
       '<ul id="poSafetyPopList">' + LINES.map(function (t, i) { return '<li>' + svg(ICONS[i]) + '<span>' + t + '</span></li>'; }).join('') + '</ul>' +
-      '<button type="button" class="po-sfp-ok">Карадым ✓</button></div>';
+      '<button type="button" class="po-sfp-ok">Проверено ✓</button></div>';
     pop.querySelector('.po-sfp-ok').addEventListener('click', acknowledge);
     document.body.appendChild(pop);
     return pop;
@@ -103,7 +104,7 @@
   function showPop(slot, info) {
     var p = buildPop();
     var t = p.querySelector('.po-sfp-time');
-    var label = 'Текшерүү убактысы · ' + hhmm(info.start + slot * EVERY_MS);
+    var label = 'Плановая проверка оборудования · ' + hhmm(info.start + slot * EVERY_MS);
     if (t && t.textContent !== label) t.textContent = label;
     if (!p.hidden) return;
     lastFocus = document.activeElement;
@@ -128,9 +129,7 @@
 
   /* ---------- голос: Джарвис (или голос устройства, если Джарвиса нет) ---------- */
   function speechText() {
-    // русский голос не знает ө ү ң — заменяем на близкие буквы, чтобы фраза звучала понятно
-    return ('Важно! ' + LINES.join('. ') + '.')
-      .replace(/ө/g, 'о').replace(/Ө/g, 'О').replace(/ү/g, 'у').replace(/Ү/g, 'У').replace(/ң/g, 'н').replace(/Ң/g, 'Н');
+    return 'Важно! Плановая проверка оборудования. ' + LINES.join('. ') + '.';
   }
   function speak() {
     var text = speechText();
