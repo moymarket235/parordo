@@ -8,7 +8,7 @@
   const SELECT = (selector, root = document) => root.querySelector(selector);
   const SELECT_ALL = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = {
-    pricing: { active: false, adultPrice: 300, childPrice: 200 },
+    pricing: { active: false, adultPrice: 350, childPrice: 200 },
     pricingLoaded: false,
     bookingRows: [],
     activeExtraTab: 'clients',
@@ -73,7 +73,7 @@
     return state.pricing.active && mins >= 10 * 60 && mins < 15 * 60;
   }
   function currentPrices() {
-    return isEarlyWindow() ? { adult: 200, child: 150 } : { adult: 300, child: 200 };
+    return isEarlyWindow() ? { adult: 200, child: 150 } : { adult: Number(window.PAR_ORDO_ENTRY_ADULT) || 350, child: 200 };
   }
 
   const style = document.createElement('style');
@@ -180,9 +180,9 @@
       <p class="parordo-subtitle">Включение меняет цены автоматом на всех браслетах. Выключение немедленно возвращает обычные цены. Настройка синхронизируется между устройствами.</p>
       <div class="parordo-price-table">
         <div class="parordo-price-row"><span>10:00–15:00</span><strong>Вход: 200 сом</strong><small>Детский: 150 сом</small></div>
-        <div class="parordo-price-row"><span>15:00–23:00</span><strong>Вход: 300 сом</strong><small>Детский: 200 сом</small></div>
+        <div class="parordo-price-row"><span>15:00–23:00</span><strong>Вход: 350 сом</strong><small>Детский: 200 сом</small></div>
       </div>
-      <div class="parordo-panel-row"><span id="parOrdoCurrentTariff" class="parordo-subtitle" style="margin:0">Текущая цена: 300 / 200 сом</span><button id="parOrdoPricingRefresh" class="parordo-action-ghost" type="button">↻</button></div>
+      <div class="parordo-panel-row"><span id="parOrdoCurrentTariff" class="parordo-subtitle" style="margin:0">Текущая цена: 350 / 200 сом</span><button id="parOrdoPricingRefresh" class="parordo-action-ghost" type="button">↻</button></div>
       <div class="parordo-field-grid" style="margin-top:10px">
         <button id="parOrdoPricingActivate" class="parordo-action-primary" type="button" style="margin-top:0">✓ Активировать</button>
         <button id="parOrdoPricingDeactivate" class="parordo-action-primary" type="button" style="margin-top:0;background:linear-gradient(135deg,#451c18,#7e2e26);border-color:#a44c40;color:#ffe0d9">■ Неактив</button>
@@ -265,7 +265,7 @@
     if (activeBtn) { activeBtn.disabled = roleIsManager() || state.pricing.active || state.priceBusy; activeBtn.style.opacity = state.pricing.active ? '.52' : '1'; }
     if (inactiveBtn) { inactiveBtn.disabled = roleIsManager() || !state.pricing.active || state.priceBusy; inactiveBtn.style.opacity = !state.pricing.active ? '.52' : '1'; }
     const message = SELECT('#parOrdoPricingMessage', card);
-    if (message && !message.classList.contains('parordo-error')) message.textContent = state.pricing.active ? 'Тарифы активны: цены входа обновляются по времени.' : 'Обычные цены включены: взрослый 300 сом, детский 200 сом.';
+    if (message && !message.classList.contains('parordo-error')) message.textContent = state.pricing.active ? 'Тарифы активны: цены входа обновляются по времени.' : 'Обычные цены включены: взрослый 350 сом, детский 200 сом.';
   }
   async function setPricing(active, card) {
     if (roleIsManager() || state.priceBusy) return;

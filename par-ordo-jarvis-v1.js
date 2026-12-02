@@ -4,7 +4,7 @@
    Примеры: «3 браслет активный кыл», «Вход взрослый кош», «Бирге жарма кош», «5 номерге 2 кола», «Отмена». */
 (function () {
   'use strict';
-  const VERSION = '3.0.1';
+  const VERSION = '3.0.2';
   const MANAGER_ROOM = Number(window.PAR_ORDO_MANAGER_ROOM) || 25; // браслет руководителя: без лимита времени, не объявляется
 
   /* =====================================================================
@@ -1078,7 +1078,7 @@
       catch (_) { pricing.at = Date.now(); }
     }
     const mins = bishkekMinutes();
-    return pricing.active && mins >= 600 && mins < 900 ? { adult: 200, child: 150 } : { adult: 300, child: 200 };
+    return pricing.active && mins >= 600 && mins < 900 ? { adult: 200, child: 150 } : { adult: Number(window.PAR_ORDO_ENTRY_ADULT) || 350, child: 200 };
   }
 
   /* ---------- тихий вызов функций приложения ---------- */

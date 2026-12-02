@@ -1919,7 +1919,7 @@ main{padding-top:16px;padding-bottom:22px}
 <link rel="preload" as="image" href="./assets/par-ordo-deal-logo.webp">
 <link rel="preload" as="image" href="./assets/vault-marble.webp">
 <link rel="preload" as="image" href="./assets/vault-logo.webp">
-<link rel="preload" as="image" href="./assets/par-ordo-kpi-banner.webp">
+<link rel="preload" as="image" href="./assets/par-ordo-kpi-banner.webp?v=350">
 <style id="v123-kpi-lock">
 /* V123: показатели дня скрыты за баннером ПАР ОРДО; открываются по логину и паролю */
 #homeKpis>.kpi-lock{
@@ -1948,7 +1948,7 @@ main{padding-top:16px;padding-bottom:22px}
 /* Широкий экран (ПК): баннер не растягивается на полэкрана — картинка целиком по центру, края заполнены её размытой копией */
 @media(min-width:900px){
  #homeKpis>.kpi-lock{aspect-ratio:auto;height:clamp(240px,25vw,330px)}
- #homeKpis>.kpi-lock::before{content:"";position:absolute;inset:-24px;background:url("./assets/par-ordo-kpi-banner.webp") center/cover no-repeat;filter:blur(16px) brightness(.72) saturate(1.2);pointer-events:none}
+ #homeKpis>.kpi-lock::before{content:"";position:absolute;inset:-24px;background:url("./assets/par-ordo-kpi-banner.webp?v=350") center/cover no-repeat;filter:blur(16px) brightness(.72) saturate(1.2);pointer-events:none}
  #homeKpis .kpi-lock-banner{object-fit:contain;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
 }
 #kpiUnlockModal .kpi-unlock-card{padding:18px}
@@ -2028,6 +2028,7 @@ body.manager-portal #historyView>.mgr-archive{margin-left:8px}
   </section>
   <section id="homeView" class="view active">
    <div class="hero"><div><div class="eyebrow">УПРАВЛЕНИЕ СЕГОДНЯ</div><h1>Номера и клиенты</h1><p>Быстро выдавайте браслет, добавляйте покупки и отмечайте оплату.</p><button id="refreshHome" class="hero-refresh" type="button" title="Обновить номера и клиентов"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4.5V9h-4.5"/></svg><span>Обновить</span></button></div><div class="live-badge"><strong id="activeCount">0</strong><span>активных</span></div></div>
+   <section id="poSafety" class="po-safety" aria-labelledby="poSafetyTitle"><div class="po-sf-head"><span class="po-sf-dot" aria-hidden="true"></span><h2 id="poSafetyTitle">Важно</h2><span class="po-sf-next" id="poSafetyNext">ар 30 мүнөт сайын</span></div><ul class="po-sf-list"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.6 2.9 3.6 4.6 3.6 8.4A4.1 4.1 0 0 1 11.5 16c-2.3 0-4.1-1.8-4.1-4.1 0-1.6.8-2.9 2-3.9.2 1.4.9 2.2 1.7 2.6.2-2.6-.1-4.7.9-7.1Z"/><path d="M5 20h14"/></svg><span>Горелка печканы карап кой</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 16.5a8 8 0 1 1 15.6 0"/><path d="M12 15l3.6-4.2"/><circle cx="12" cy="15.6" r="1.3"/><path d="M8 20h8"/></svg><span>Парогенератордун көрсөткүчүн карап кой</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3.5" width="10" height="15" rx="4.5"/><path d="M10 8.5h4M10 12h4M9.5 18.5V21M14.5 18.5V21M17 7.5h2.5"/></svg><span>Катёлду карап кой</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="3"/><circle cx="9" cy="12" r="2.6"/><circle cx="15.5" cy="12" r="2.6"/><path d="M9 12l1.4-1.4M15.5 12l1-1.5"/></svg><span>Көрсөткүчтөрдү карап кой</span></li></ul></section>
    <div id="shiftControl" class="shift-control-slot" aria-live="polite"></div>
    <div id="goScannerQuickWrap" class="go-scanner-quick-wrap" hidden>
     <button id="openGoScannerQuick" type="button" class="go-scanner-quick" aria-label="Открыть QR-сканер PAR ORDO GO">
@@ -2198,6 +2199,11 @@ async function syncControlData(){
  }
 }
 function toast(message,ms){const n=document.createElement('div');n.className='toast';n.textContent=message;document.body.appendChild(n);setTimeout(()=>n.remove(),Number(ms)>0?Number(ms):2200)}
+/* Вход 350 сом. Пока Worker не обновлён до V10.22 (признак "entry-350" в /api/health), берём 300 сом,
+   чтобы сервер не отклонял вход у сотрудника. После обновления Worker цена сама станет 350. */
+window.PAR_ORDO_ENTRY_ADULT=350;
+function checkEntryPriceSupport(){api('/api/health').then(h=>{const f=h&&Array.isArray(h.features)?h.features:null;if(f)window.PAR_ORDO_ENTRY_ADULT=f.includes('entry-350')?350:300}).catch(()=>{})}
+setTimeout(checkEntryPriceSupport,0);setInterval(checkEntryPriceSupport,10*60e3);
 async function api(path,options={}){
  const headers={Accept:'application/json'};if(options.body)headers['Content-Type']='application/json';if(token())headers.Authorization=`Bearer ${token()}`;
  const res=await fetch(API+path,{...options,headers:{...headers,...(options.headers||{})}});
@@ -2614,7 +2620,7 @@ function renderHomeKpis(all){
   if(root.querySelector('.kpi-lock'))return;
   root.innerHTML=`<button type="button" class="kpi kpi-lock" data-kpi-unlock aria-label="Показатели смены скрыты. Нажмите и введите логин и пароль" title="Показатели смены · вход по логину и паролю">
   <span class="kpi-lock-fallback" aria-hidden="true">ПАР ОРДО<small>Показатели скрыты · нажмите, чтобы открыть</small></span>
-  <img class="kpi-lock-banner" src="./assets/par-ordo-kpi-banner.webp" alt="" width="1400" height="700" decoding="async" draggable="false" onerror="this.remove()">
+  <img class="kpi-lock-banner" src="./assets/par-ordo-kpi-banner.webp?v=350" alt="" width="1400" height="700" decoding="async" draggable="false" onerror="this.remove()">
   <span class="kpi-lock-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2.5"/></svg></span>
  </button>`;
   return;
@@ -2982,7 +2988,7 @@ async function openAdd(clientId){
  addProductCategory='Все';
  $('#addModalCard').innerHTML=`<div class="modal-head"><div><div class="eyebrow">ДОБАВИТЬ ПОКУПКУ</div><h2>Клиент ${shiftClientNo(c)} (№${c.room})</h2></div><button class="close" type="button" data-close-add>×</button></div>
  <div class="entry-add-wrap">
-  <button class="entry-add" type="button" id="addEntry"><b>Вход</b><span>300 сом　＋</span></button>
+  <button class="entry-add" type="button" id="addEntry"><b>Вход</b><span>350 сом　＋</span></button>
   <button class="entry-add" type="button" id="addChildEntry"><b>Вход детский</b><span>200 сом　＋</span></button>
  </div>
  ${['admin','staff'].includes(currentRole())?`<div class="catalog-create-wrap"><button type="button" class="catalog-create-toggle" id="toggleNewProductForm">＋ Добавить товар в каталог</button>
@@ -3001,7 +3007,7 @@ async function openAdd(clientId){
  if(addModalRoot){addModalRoot.scrollTop=0;addModalRoot.style.setProperty('overflow-y','hidden','important');}
  if(addModalCard)addModalCard.scrollTop=0;
  $$('[data-close-add]').forEach(b=>b.onclick=()=>closeModal('#addModal'));
- $('#addEntry').onclick=()=>addPurchase({name:'Вход',price:300,productId:null});
+ $('#addEntry').onclick=()=>addPurchase({name:'Вход',price:Number(window.PAR_ORDO_ENTRY_ADULT)||350,productId:null});
  $('#addChildEntry').onclick=()=>addPurchase({name:'Вход детский',price:200,productId:null});
  renderAddProductCategories();
  renderAddProductGrid();
@@ -4013,6 +4019,76 @@ html body #addModal #addProductGrid > .add-product-tile > .product-edit-actions 
 }
 </style>
 <style>@import url('./par-ordo-pc-glass-v109.css?v=109');</style>
+<style id="v126-safety-hero-products">
+/* ===== V126 · «Важно»: проверка оборудования каждые 30 минут (логика — par-ordo-safety-v1.js) ===== */
+#poSafety{position:relative;isolation:isolate;overflow:hidden;margin:12px 0 13px;padding:15px 16px 14px;border:1px solid rgba(240,166,70,.55);border-radius:21px;
+  background:radial-gradient(ellipse at 100% 0,rgba(255,138,40,.15),transparent 55%),linear-gradient(145deg,rgba(38,22,8,.95),rgba(14,9,5,.97));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 26px rgba(0,0,0,.22);color:#f6e7cb;transition:opacity .35s ease}
+#poSafety .po-sf-head{display:flex;align-items:center;gap:9px;margin:0 0 11px}
+#poSafety .po-sf-dot{width:10px;height:10px;flex:none;border-radius:50%;background:#ff9a2e;box-shadow:0 0 10px #ff8a1e}
+#poSafety h2{margin:0;font-size:12px;font-weight:800;letter-spacing:.17em;line-height:1.2;text-transform:uppercase;color:#ffbf66}
+#poSafety .po-sf-next{margin-left:auto;font-size:11px;font-weight:700;color:#d8b98a;white-space:nowrap}
+#poSafety ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#poSafety li{display:flex;align-items:center;gap:10px;min-width:0;font-size:14px;font-weight:700;line-height:1.3;color:#fff3dc}
+#poSafety li span{min-width:0}
+#poSafety li svg,#poSafetyPop li svg{width:20px;height:20px;flex:none;padding:5px;box-sizing:content-box;border-radius:10px;border:1px solid rgba(240,166,70,.45);background:rgba(10,6,3,.55);color:#ffb04d;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#poSafety.is-alert{border-color:#ff7a1a;animation:poSafetyGlow 1.4s ease-in-out infinite}
+#poSafety.is-alert .po-sf-dot{background:#ff4b2b;box-shadow:0 0 14px #ff4b2b;animation:poSafetyBlink .8s ease-in-out infinite}
+@keyframes poSafetyGlow{0%,100%{box-shadow:0 0 0 1px rgba(255,122,26,.55),0 0 16px rgba(255,122,26,.35)}50%{box-shadow:0 0 0 2px rgba(255,176,64,.95),0 0 36px rgba(255,122,26,.75)}}
+@keyframes poSafetyBlink{0%,100%{opacity:1}50%{opacity:.25}}
+#poJvOrb.po-safety-glow{border-color:#ffb04d!important;animation:poSafetyOrb 1.2s ease-in-out infinite!important}
+@keyframes poSafetyOrb{0%,100%{box-shadow:0 0 0 0 rgba(255,150,40,.75),0 0 18px rgba(255,150,40,.55)}50%{box-shadow:0 0 0 12px rgba(255,150,40,0),0 0 36px rgba(255,176,64,.95)}}
+#poSafetyPop{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:18px;background:rgba(6,4,2,.64);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#poSafetyPop[hidden]{display:none!important}
+#poSafetyPop .po-sfp-card{width:min(100%,440px);max-height:calc(100dvh - 36px);overflow:auto;padding:20px 18px 16px;border:1px solid #ff8a2a;border-radius:24px;background:linear-gradient(150deg,#2c1708,#120a04 70%);color:#fff2da;
+  box-shadow:0 0 0 1px rgba(255,150,40,.35),0 0 46px rgba(255,120,30,.45),0 24px 60px rgba(0,0,0,.6);animation:poSafetyPopIn .32s cubic-bezier(.2,.9,.3,1.15)}
+#poSafetyPop .po-sfp-head{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+#poSafetyPop .po-sfp-ic{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,#ff6a2a,#b8340c);color:#fff;font:900 25px/1 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 0 22px rgba(255,100,40,.8);animation:poSafetyBlink 1s ease-in-out infinite}
+#poSafetyPop h2{margin:0;font-size:22px;font-weight:900;letter-spacing:.05em;line-height:1.1;text-transform:uppercase;color:#ffcf7a}
+#poSafetyPop .po-sfp-time{display:block;margin-top:3px;font-size:12px;font-weight:700;color:#d8b98a}
+#poSafetyPop ul{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:9px}
+#poSafetyPop li{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid rgba(255,160,70,.35);border-radius:14px;background:rgba(0,0,0,.28);font-size:16px;font-weight:800;line-height:1.3}
+#poSafetyPop .po-sfp-ok{width:100%;min-height:52px;border:0;border-radius:16px;background:linear-gradient(135deg,#ff9b2f,#ffd36e);color:#2a1503;font-size:17px;font-weight:900;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#poSafetyPop .po-sfp-ok:focus-visible{outline:3px solid #fff1c9;outline-offset:3px}
+@keyframes poSafetyPopIn{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#poSafety.is-alert,#poSafety.is-alert .po-sf-dot,#poJvOrb.po-safety-glow,#poSafetyPop .po-sfp-card,#poSafetyPop .po-sfp-ic{animation:none!important}}
+/* Компьютер: «Номера и клиенты» компактнее, «Важно» — между ним и сменой */
+@media(min-width:1000px){
+  body #homeView.view.active>.hero{min-height:0!important;padding:clamp(16px,1.25vw,22px)!important}
+  body #homeView.view.active>.hero .eyebrow{font-size:10px!important}
+  body #homeView.view.active>.hero h1{font-size:clamp(20px,1.55vw,25px)!important;line-height:1.15!important;margin:5px 0 6px!important}
+  body #homeView.view.active>.hero p{font-size:12.5px!important;line-height:1.45!important}
+  body #homeView.view.active>.hero .hero-refresh{height:32px;margin-top:10px;padding:0 12px 0 10px;font-size:12px}
+  body #homeView.view.active>.hero .live-badge{min-width:56px!important;width:auto!important;height:auto!important;min-height:56px!important;padding:7px 10px!important;border-radius:16px!important}
+  body #homeView.view.active>.hero .live-badge strong{font-size:22px!important;line-height:1.1!important}
+  body #homeView.view.active>.hero .live-badge span{font-size:9.5px!important}
+  #homeView.view.active>#poSafety{margin:0}
+}
+@media(min-width:1200px){
+  body #homeView.view.active{grid-template-columns:minmax(0,.78fr) minmax(0,1fr) minmax(0,1.08fr)!important}
+  body #homeView.view.active>.hero{grid-column:1!important;grid-row:1!important}
+  body #homeView.view.active>#poSafety{grid-column:2!important;grid-row:1!important}
+  body #homeView.view.active>#shiftControl{grid-column:3!important;grid-row:1!important}
+}
+@media(min-width:1200px) and (max-width:1599px){
+  /* в средней колонке карточка смены уже: кнопка под текстом */
+  body #homeView.view.active>#shiftControl .shift-control-card{flex-direction:column!important;align-items:stretch!important;justify-content:center!important}
+  body #homeView.view.active>#shiftControl .shift-control-card .shift-report-btn,body #homeView.view.active>#shiftControl .shift-control-card .shift-open-btn{width:100%!important;min-width:0!important}
+}
+@media(min-width:900px) and (max-width:999px){
+  #homeView.view.active>#poSafety{grid-column:1/-1;grid-row:2;margin:0 0 13px}
+  #homeView.view.active>#shiftControl{grid-row:3}
+}
+/* «Добавить покупку»: названия товаров крупнее на компьютере (рамки карточек не меняются) */
+@media(min-width:900px){
+  html body #addModal #addProductGrid>.add-product-tile>.add-product>span>b{font-size:18px!important;line-height:1.25!important}
+  html body #addModal #addProductGrid>.add-product-tile>.add-product>span>small{font-size:14px!important}
+}
+@media(min-width:1500px){
+  html body #addModal #addProductGrid>.add-product-tile>.add-product>span>b{font-size:20px!important}
+  html body #addModal #addProductGrid>.add-product-tile>.add-product>span>small{font-size:15px!important}
+}
+</style>
 <style id="shift-close-checklist-v2">
 /* PAR ORDO PRO — проверка закрытия смены V2 · «щит обхода»:
    латунная панель, индикаторные лампы, переключатель Да / Нет, пломба при завершении.
@@ -4180,9 +4256,9 @@ html body #addModal #addProductGrid > .add-product-tile > .product-edit-actions 
 <script src="./par-ordo-deal-v1.js?v=1.0.0" defer onerror="document.documentElement.classList.remove('po-deal-armed')"></script>
 <script src="./par-ordo-day-cleanup-v113.js?v=113"></script>
 <script src="./par-ordo-whatsapp-invitations-v117.js?v=117"></script>
-<script src="./par-ordo-customer-features-v118.js?v=118"></script>
+<script src="./par-ordo-customer-features-v118.js?v=118.1"></script>
 <script src="./par-ordo-customer-bookings-v120.js?v=120"></script>
-<script src="./par-ordo-entry-type-v122.js?v=122"></script>
+<script src="./par-ordo-entry-type-v122.js?v=122.1"></script>
 <script src="./par-ordo-twin-v1.js?v=1.0.0"></script>
 <script src="./par-ordo-ceo-v1.js?v=1.0.4"></script>
 <script src="./par-ordo-clean-control-launcher-v83.js?v=84.1.0" defer></script>
@@ -4273,6 +4349,7 @@ html body #addModal #addProductGrid > .add-product-tile > .product-edit-actions 
 <script src="./par-ordo-inner-v1.js?v=1.0.3" defer></script>
 <script src="./par-ordo-bonus-v1.js?v=1.0.2" defer></script>
 <script src="./par-ordo-time-alert-v1.js?v=1.1.1" defer></script>
-<script src="./par-ordo-jarvis-v1.js?v=3.0.1" defer></script>
+<script src="./par-ordo-jarvis-v1.js?v=3.0.2" defer></script>
 <script src="./par-ordo-cart-v1.js?v=1.0.1" defer></script>
+<script src="./par-ordo-safety-v1.js?v=1.0.0" defer></script>
 </body></html>

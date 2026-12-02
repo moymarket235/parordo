@@ -56,10 +56,10 @@
       const name = String(item.name || '').trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
       if (!/^вход(?:\s|$)/u.test(name)) continue;
       if (/детск/u.test(name)) return { type:'child', label:'Детский', price:Number(item.price || 200) };
-      return { type:'adult', label:'Взрослый', price:Number(item.price || 300) };
+      return { type:'adult', label:'Взрослый', price:Number(item.price || 350) };
     }
     if (client.entryType === 'child') return { type:'child', label:'Детский', price:Number(client.entryPrice || 200) };
-    if (client.entryType === 'adult') return { type:'adult', label:'Взрослый', price:Number(client.entryPrice || 300) };
+    if (client.entryType === 'adult') return { type:'adult', label:'Взрослый', price:Number(client.entryPrice || 350) };
     return null;
   }
 
