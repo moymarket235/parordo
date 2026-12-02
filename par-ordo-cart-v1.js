@@ -1,4 +1,4 @@
-/* PAR ORDO PRO — корзина покупок v1.0.1
+/* PAR ORDO PRO — корзина покупок v1.0.2
    • Нажатие на сам активный браслет (его карточку) сразу открывает раздел товаров —
      то же самое, что кнопка «＋ Покупка».
    • В разделе товаров «Вход», «Вход детский» и товары больше НЕ записываются в чек сразу:
@@ -6,12 +6,13 @@
    • Кнопка «＋ Добавить в чек» записывает всю корзину в чек клиента по обычным правилам
      приложения (склад, цены, тарифы входа, бесплатный браслет руководителя №25) — той же функцией addPurchase.
    • Голосовой Джарвис и автодоплата за время работают как раньше — мимо корзины.
-   Подключение: <script src="./par-ordo-cart-v1.js?v=1.0.1" defer></script> — последним, после par-ordo-jarvis-v1.js. */
+   • 1.0.2: плитка-группа («Шампунь») показывает, сколько штук этой группы уже в корзине.
+   Подключение: <script src="./par-ordo-cart-v1.js?v=1.0.2" defer></script> — последним, после par-ordo-jarvis-v1.js. */
 (function () {
   'use strict';
   if (window.PAR_ORDO_CART) return;
 
-  var VERSION = '1.0.1';
+  var VERSION = '1.0.2';
   // кнопки раздела товаров, которые раньше сразу добавляли позицию в чек
   var TAP_SEL = '[data-product],[data-po-product],#addEntry,#addChildEntry,[data-parordo-entry-button]';
   // сообщения addPurchase, которые во время записи корзины не показываем по одному
@@ -195,6 +196,12 @@
     });
     card.querySelectorAll('[data-po-product],[data-product]').forEach(function (b) {
       badge(b, byProduct.get(Number(b.getAttribute('data-po-product') || b.getAttribute('data-product'))) || 0);
+    });
+    // плитка-группа («Шампунь»): сумма по товарам группы
+    card.querySelectorAll('[data-pp-group-ids]').forEach(function (b) {
+      var sum = 0;
+      String(b.getAttribute('data-pp-group-ids') || '').split(',').forEach(function (x) { sum += byProduct.get(Number(x)) || 0; });
+      badge(b, sum);
     });
     var adult = card.querySelector('#addEntry'), child = card.querySelector('#addChildEntry');
     if (adult) badge(adult, byName.get('Вход') || 0);

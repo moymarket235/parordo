@@ -11,29 +11,36 @@
  * - Product variants (clothing size / shorts type) are stored in the existing name field.
  * - Initial stock is recorded through the existing stock-receipt endpoint.
  * - Does not modify client, shift, bracelet, payment, Worker auth, or D1 schema logic.
+ * 5.1.0 (owner's request):
+ * - Three categories: «Напитки и еда» (Напитки + Чай + Еда), «Одежда» (+ Шорты), «Для бани» (+ Полотенца).
+ * - One product instead of sizes / brands: Трусы мужские, Майка мужские, Носки мужские, Полотенце, Зубная паста,
+ *   Зубная щётка, Мочалка, Тёрка-пилка and each shampoo brand. The extra products are merged in «Порядок каталога»
+ *   (stock is moved, sales history stays) — nothing changes until the administrator applies it.
+ * - These products are sold with «Выберите цену» (par-ordo-prices-v1.js); in «Товары» they show the price list,
+ *   sold quantity per price and «＋ Укажите цену» for the administrator.
+ * - Shampoos are one «Шампунь» tile in the purchase window; it opens the shampoo assortment.
  */
 (() => {
   'use strict';
 
-  if (window.PARORDOSmartInventory?.version === '5.0.0') return;
+  if (window.PARORDOSmartInventory?.version === '5.1.0') return;
 
-  const VERSION = '5.0.0';
-  const CATEGORIES = ['Напитки', 'Чай', 'Одежда', 'Шорты', 'Полотенца', 'Для бани', 'Еда'];
+  const VERSION = '5.1.0';
+  const CATEGORIES = ['Напитки и еда', 'Одежда', 'Для бани'];
   const CATEGORY_META = {
-    'Напитки': { icon: '🥤', description: 'Вода, шоро и газированные напитки' },
-    'Чай': { icon: '🍵', description: 'Чай и кофе 3 в 1' },
-    'Одежда': { icon: '👕', description: 'Трусы и майки по размерам, носки по фирмам' },
-    'Шорты': { icon: '🩳', description: 'Одноразовые: взрослые и детские' },
-    'Полотенца': { icon: '🧺', description: 'Полотенца по фирмам' },
-    'Для бани': { icon: '♨️', description: 'Веник, гигиена, шампуни и дезодоранты' },
-    'Еда': { icon: '🥟', description: 'Самса, шашлык и хлеб' }
+    'Напитки и еда': { icon: '🥤', description: 'Вода, шоро, газированные напитки, чай, кофе и еда' },
+    'Одежда': { icon: '👕', description: 'Трусы, майки, носки и одноразовые шорты' },
+    'Для бани': { icon: '♨️', description: 'Веник, полотенца, гигиена, шампуни и дезодоранты' }
   };
-  // The Worker accepts only four stored categories. Display categories are mapped onto them;
-  // Worker V10.19 additionally keeps the chosen display category (displayCategory).
-  const SERVER_CATEGORY = {
-    'Напитки': 'Напитки', 'Чай': 'Напитки', 'Одежда': 'Одежда', 'Шорты': 'Одежда',
-    'Полотенца': 'Для бани', 'Для бани': 'Для бани', 'Еда': 'Напитки'
+  // The Worker keeps four stored categories (and, with V10.19, the old display category).
+  // Display categories map onto them; old display names map onto the new three.
+  const SERVER_CATEGORY = { 'Напитки и еда': 'Напитки', 'Одежда': 'Одежда', 'Для бани': 'Для бани' };
+  const LEGACY_CATEGORY = {
+    'Напитки': 'Напитки и еда', 'Чай': 'Напитки и еда', 'Еда': 'Напитки и еда',
+    'Одежда': 'Одежда', 'Шорты': 'Одежда',
+    'Полотенца': 'Для бани', 'Для бани': 'Для бани', 'Гигиена': 'Для бани'
   };
+  const newCategory = name => LEGACY_CATEGORY[name] || (CATEGORIES.includes(name) ? name : '');
   const CLOTHING_SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL'];
   const ORDER_STORE = 'parordo_catalog_order_v1';
 
@@ -59,8 +66,10 @@
   const isMisvak = n => /misvak|miswak|мисвак/.test(n);
   const isShampooBrand = n => /forx|форкс|pro ?series|про ?сер|viking|викинг|clear|клир|nivea|нивея/.test(n);
   const entry = (label, test, extra = {}) => ({ label, test, ...extra });
+  // mergeAll — all products of this kind are one product (the rest are merged into it in «Порядок каталога»);
+  // prices — sold with «Выберите цену»; group — one tile in the purchase window that opens the assortment.
   const CATALOG_LAYOUT = [
-    ['Напитки', [
+    ['Напитки и еда', [
       entry('Жарма', n => /жарма/.test(n)),
       entry('Живая Вода', n => /(^| )живая( |$)/.test(n), { renameTo: n => (/вода/.test(n) ? '' : 'Живая Вода') }),
       entry('LEGEND - Минеральная вода', n => isLegend(n) && /минерал/.test(n) && !isHalf(n), { key: 'legendWater' }),
@@ -81,53 +90,43 @@
       entry('Fanta', n => /fanta|фанта/.test(n)),
       entry('FuseTea', n => /fuse|fuze|фьюз|фьюс/.test(n)),
       entry('Lipton', n => /lipton|липтон/.test(n)),
-      entry('Mirinda', n => /mirinda|миринда/.test(n))
-    ]],
-    ['Чай', [
+      entry('Mirinda', n => /mirinda|миринда/.test(n)),
       entry('Черный чай', n => /чай/.test(n) && /черн/.test(n)),
       entry('Зелёный чай', n => /чай/.test(n) && /зелен/.test(n)),
       entry('Чай с лимоном', n => /чай/.test(n) && /лимон/.test(n) && !isLegend(n)),
       entry('MacTea 3в1', n => /mac ?tea|мак ?ти/.test(n)),
-      entry('MacCoffee 3в1', n => /mac ?coffee|мак ?коф/.test(n))
-    ]],
-    ['Одежда', [
-      ...CLOTHING_SIZES.map(size => entry(`Трусы мужские — размер ${size}`, n => /трус/.test(n) && sizeOf(n) === size, { base: 'Трусы мужские', variant: size })),
-      ...CLOTHING_SIZES.slice(0, 7).map(size => entry(`Майка — размер ${size}`, n => /майк/.test(n) && sizeOf(n) === size, { base: 'Майка', variant: size })),
-      entry('Носки', n => /носк/.test(n), { slot: true, base: 'Носки ', hint: 'каждая фирма — отдельный товар' })
-    ]],
-    ['Шорты', [
-      entry('Одноразовые шорты — Взрослый', n => /шорт/.test(n) && /взросл/.test(n), { base: 'Одноразовые шорты', variant: 'Взрослый' }),
-      entry('Одноразовые шорты — Детский', n => /шорт/.test(n) && /(^| )дет/.test(n), { base: 'Одноразовые шорты', variant: 'Детский' })
-    ]],
-    ['Полотенца', [
-      entry('Полотенце', n => /полот/.test(n), { slot: true, base: 'Полотенце ', hint: 'каждая фирма — отдельный товар' })
-    ]],
-    ['Для бани', [
-      entry('Веник для пара', n => /веник/.test(n)),
-      entry('Зубная паста', n => /зубн/.test(n) && /паст/.test(n) && !isMisvak(n), { slot: true, base: 'Зубная паста ', hint: 'по фирмам' }),
-      entry('Зубная паста Misvak', n => isMisvak(n)),
-      entry('Зубная щётка', n => /щетк/.test(n), { slot: true, base: 'Зубная щётка ', hint: 'по фирмам' }),
-      entry('Мочалка для тела', n => /мочал/.test(n), { slot: true, base: 'Мочалка ', hint: 'по фирмам' }),
-      entry('Сидушка', n => /сидушк|сидень|подстил/.test(n)),
-      entry('Бритва', n => /бритв|станок/.test(n)),
-      entry('Тёрка-пилка для ног', n => /терк|пилк/.test(n)),
-      entry('Мыло для бани', n => /(^| )мыл/.test(n), { slot: true, base: 'Мыло ', hint: 'по фирмам' }),
-      entry('Одноразовый шампунь', n => /шампун/.test(n) && /одноразов/.test(n)),
-      entry('Шампунь S', n => /шампун/.test(n) && sizeOf(n) === 'S' && !isShampooBrand(n) && !/одноразов/.test(n)),
-      entry('Шампунь FORX MEN | M', n => /forx|форкс/.test(n) && sizeOf(n) === 'M'),
-      entry('Шампунь FORX MEN | S', n => /forx|форкс/.test(n) && sizeOf(n) === 'S'),
-      entry('Шампунь PRO SERIES', n => /pro ?series|про ?сер/.test(n)),
-      entry('Шампунь VIKING FOR MEN', n => /viking|викинг/.test(n), { key: 'viking', mergeFrom: n => /ментол|menthol/.test(n) }),
-      entry('Шампунь CLEAR | M', n => /clear|клир/.test(n) && sizeOf(n) === 'M'),
-      entry('Шампунь CLEAR | S', n => /clear|клир/.test(n) && sizeOf(n) === 'S'),
-      entry('Шампунь NIVEA | M', n => /nivea|нивея/.test(n) && /шампун/.test(n) && sizeOf(n) === 'M'),
-      entry('AXE - Дезодорант', n => /(^| )(axe|акс)( |$)/.test(n)),
-      entry('REXONA - Дезодорант', n => /rexona|рексона/.test(n))
-    ]],
-    ['Еда', [
+      entry('MacCoffee 3в1', n => /mac ?coffee|мак ?коф/.test(n)),
       entry('Самса', n => /самс/.test(n)),
       entry('Шашлык', n => /шашлык/.test(n)),
       entry('Хлеб', n => /хлеб|(^| )нан( |$)|лепешк/.test(n))
+    ]],
+    ['Одежда', [
+      entry('Трусы мужские', n => /трус/.test(n), { mergeAll: true, prices: true }),
+      entry('Майка мужские', n => /майк/.test(n), { mergeAll: true, prices: true }),
+      entry('Носки мужские', n => /носк/.test(n), { mergeAll: true, prices: true }),
+      entry('Одноразовые шорты — Взрослый', n => /шорт/.test(n) && /взросл/.test(n), { base: 'Одноразовые шорты', variant: 'Взрослый' }),
+      entry('Одноразовые шорты — Детский', n => /шорт/.test(n) && /(^| )дет/.test(n), { base: 'Одноразовые шорты', variant: 'Детский' })
+    ]],
+    ['Для бани', [
+      entry('Полотенце', n => /полот/.test(n), { mergeAll: true, prices: true }),
+      entry('Веник для пара', n => /веник/.test(n)),
+      entry('Зубная паста', n => /зубн/.test(n) && /паст/.test(n) && !isMisvak(n), { mergeAll: true, prices: true }),
+      entry('Зубная паста Misvak', n => isMisvak(n)),
+      entry('Зубная щётка', n => /щетк/.test(n), { mergeAll: true, prices: true }),
+      entry('Мочалка для тела', n => /мочал/.test(n), { mergeAll: true, prices: true }),
+      entry('Сидушка', n => /сидушк|сидень|подстил/.test(n)),
+      entry('Бритва', n => /бритв|станок/.test(n)),
+      entry('Тёрка-пилка для ног', n => /терк|пилк/.test(n), { mergeAll: true, prices: true }),
+      entry('Мыло для бани', n => /(^| )мыл/.test(n), { slot: true, base: 'Мыло ', hint: 'по фирмам' }),
+      entry('Одноразовый шампунь', n => /шампун/.test(n) && /одноразов/.test(n), { group: 'Шампунь' }),
+      entry('Шампунь S', n => /шампун/.test(n) && sizeOf(n) === 'S' && !isShampooBrand(n) && !/одноразов/.test(n), { group: 'Шампунь' }),
+      entry('Шампунь FORX MEN', n => /forx|форкс/.test(n), { mergeAll: true, prices: true, group: 'Шампунь' }),
+      entry('Шампунь PRO SERIES', n => /pro ?series|про ?сер/.test(n), { mergeAll: true, prices: true, group: 'Шампунь' }),
+      entry('Шампунь VIKING FOR MEN', n => /viking|викинг/.test(n), { key: 'viking', mergeAll: true, prices: true, group: 'Шампунь' }),
+      entry('Шампунь CLEAR', n => /clear|клир/.test(n), { mergeAll: true, prices: true, group: 'Шампунь' }),
+      entry('Шампунь NIVEA', n => /nivea|нивея/.test(n) && /шампун/.test(n), { mergeAll: true, prices: true, group: 'Шампунь' }),
+      entry('AXE - Дезодорант', n => /(^| )(axe|акс)( |$)/.test(n)),
+      entry('REXONA - Дезодорант', n => /rexona|рексона/.test(n))
     ]]
   ];
   const LAYOUT_ENTRIES = [];
@@ -142,7 +141,8 @@
   const DRINK_RE = /вода|(^| )сок|cola|кола|pepsi|пепси|fanta|фанта|sprite|спрайт|mirinda|миринда|лимонад|энерг|напит|шоро|максым|чалап|жарма|айран|кымыз|квас|морс|компот|fuse|fuze|lipton/;
   const BATH_RE = /веник|шампун|мыл|гель|дезодор|дизодор|паст|щетк|мочал|бритв|сидушк|терк|пилк|шапк|тапоч|сланц|ковш|(^| )таз|масл|скраб|крем|салфет|расческ|бальзам|кондиционер|спрей|axe|rexona|nivea|clear|forx|viking/;
 
-  function guessByName(n) {
+  function guessByName(n) { return newCategory(guessOldByName(n)); }
+  function guessOldByName(n) {
     if (/шорт/.test(n)) return 'Шорты';
     if (/полот/.test(n)) return 'Полотенца';
     if (FOOD_RE.test(n)) return 'Еда';
@@ -152,17 +152,9 @@
     if (BATH_RE.test(n)) return 'Для бани';
     return '';
   }
-  // Category for a product that is not in the owner's list.
+  // Category for a product that is not in the owner's list (old display names map onto the new three).
   function freeCategory(product) {
-    const stored = storedCategory(product);
-    const guess = guessByName(normName(product?.name));
-    if (['Чай', 'Шорты', 'Полотенца', 'Еда'].includes(stored)) return stored; // chosen in V5, kept by Worker V10.19
-    if (['Напитки', 'Одежда', 'Для бани'].includes(stored)) {
-      // Without V10.19 the Worker keeps only the mapped category (Еда → Напитки…): the name tells the rest.
-      if (['Чай', 'Шорты', 'Полотенца', 'Еда'].includes(guess) && SERVER_CATEGORY[guess] === stored) return guess;
-      return stored;
-    }
-    return guess || 'Для бани';
+    return newCategory(storedCategory(product)) || guessByName(normName(product?.name)) || 'Для бани';
   }
 
   // Assigns every product of the catalogue to an entry of the owner's list (or leaves it free).
@@ -210,7 +202,26 @@
       taken.set(layoutEntry.id, Number(small.product.id));
       if (taken.get(source.id) === Number(small.product.id)) { byProduct.set(Number(big.product.id), { entry: source, rank: 0 }); taken.set(source.id, Number(big.product.id)); }
     }
-    // «VIKING … Ледяной ментол» is merged into «Шампунь VIKING FOR MEN» (owner's request).
+    // «Майка мужские», «Мочалка для тела», shampoo brands…: every product of the kind becomes one product.
+    // The best match keeps its ID (and its name changes to the list name); the others are merged into it.
+    for (const layoutEntry of LAYOUT_ENTRIES.filter(item => item.mergeAll)) {
+      if (taken.has(layoutEntry.id)) {
+        const main = byProduct.get(taken.get(layoutEntry.id));
+        if (main && !main.renameTo) main.renameTo = layoutEntry.label;
+      }
+      prepared.filter(item => !byProduct.has(Number(item.product.id)) && layoutEntry.test(item.n))
+        .sort((a, b) => available(b.product) - available(a.product) || Number(a.product.id) - Number(b.product.id))
+        .forEach((item, index) => {
+          const id = Number(item.product.id);
+          if (!taken.has(layoutEntry.id)) {
+            taken.set(layoutEntry.id, id);
+            byProduct.set(id, { entry: layoutEntry, rank: 0, renameTo: layoutEntry.label });
+          } else {
+            byProduct.set(id, { entry: layoutEntry, rank: 1 + index, merge: true });
+            merges.push({ from: id, into: taken.get(layoutEntry.id) });
+          }
+        });
+    }
     for (const layoutEntry of LAYOUT_ENTRIES.filter(item => item.mergeFrom)) {
       const sources = prepared.filter(item => !byProduct.has(Number(item.product.id)) && layoutEntry.test(item.n) && layoutEntry.mergeFrom(item.n));
       sources.forEach((item, index) => {
@@ -323,7 +334,9 @@
         const price = Math.max(0, Number(item.price || 0));
         if (!qty) continue;
         const product = productById.get(id);
-        const rawCost = item.costPrice != null ? item.costPrice : product?.costPrice;
+        // a price from «Выберите цену» has its own purchase price
+        const optionCost = item.costPrice == null && window.PAR_ORDO_PRICES ? window.PAR_ORDO_PRICES.costFor(id, price) : null;
+        const rawCost = item.costPrice != null ? item.costPrice : (optionCost != null ? optionCost : product?.costPrice);
         const costPrice = rawCost == null || rawCost === '' ? null : Number(rawCost);
         const row = result.get(id) || { qty: 0, revenue: 0, cost: 0, profit: 0, missingCostQty: 0 };
         row.qty += qty;
@@ -356,6 +369,8 @@
         _poListed: info.listed,
         _poTag: info.tag,
         _poMerge: info.merge,
+        _poEntryLabel: info.entry ? info.entry.label : '',
+        _poFlagged: info.entry ? !!info.entry.prices : isFreeShampoo(product),
         _poStoredCategory: storedCategory(product),
         _poStock: available(product),
         _poSoldQty: sale.qty,
@@ -746,24 +761,13 @@
     if (CATEGORIES.includes(previous)) select.value = previous;
   }
 
+  // 5.1.0: products are not split by size any more — the variant field stays hidden.
   function updateVariantControl() {
-    const category = $('#poSiCategory')?.value || $('#newProductCategory')?.value || '';
     const wrap = $('#poSiVariantWrap');
     const select = $('#poSiVariant');
-    const label = $('#poSiVariantLabel');
-    if (!wrap || !select || !label) return;
-    if (category === 'Шорты') {
-      wrap.hidden = false;
-      label.firstChild.textContent = 'Тип шорт *';
-      select.innerHTML = '<option value="Взрослый">Взрослый</option><option value="Детский">Детский</option>';
-    } else if (category === 'Одежда') {
-      wrap.hidden = false;
-      label.firstChild.textContent = 'Размер *';
-      select.innerHTML = sizeOptions();
-    } else {
-      wrap.hidden = true;
-      select.innerHTML = '';
-    }
+    if (!wrap || !select) return;
+    wrap.hidden = true;
+    select.innerHTML = '';
   }
 
   function sizeOptions() {
@@ -796,7 +800,8 @@
   }
 
   function productPayload(name, category, price, costPrice) {
-    const payload = { name, category: SERVER_CATEGORY[category] || 'Для бани', price, displayCategory: category };
+    const server = SERVER_CATEGORY[category] || 'Для бани';
+    const payload = { name, category: server, price, displayCategory: server };
     if (role() === 'admin') payload.costPrice = costPrice;
     return payload;
   }
@@ -885,18 +890,9 @@
       const wrap = $('#poLegacyVariantWrap');
       const select = $('#poLegacyVariant');
       if (!wrap || !select) return;
-      let options = '';
-      if (category === 'Шорты') {
-        wrap.hidden = false;
-        if (wrap.firstChild.textContent !== 'Тип шорт') wrap.firstChild.textContent = 'Тип шорт';
-        options = '<option value="Взрослый">Взрослый</option><option value="Детский">Детский</option>';
-      } else if (category === 'Одежда') {
-        wrap.hidden = false;
-        if (wrap.firstChild.textContent !== 'Размер одежды') wrap.firstChild.textContent = 'Размер одежды';
-        options = sizeOptions();
-      } else {
-        wrap.hidden = true;
-      }
+      // 5.1.0: no sizes / types any more — one product, prices are chosen at the sale
+      const options = '';
+      wrap.hidden = true;
       if (select.innerHTML !== options) select.innerHTML = options;
     };
     // Watch only when openAdd replaces the modal card's direct content. The
@@ -973,6 +969,29 @@
     });
   }
 
+  // A shampoo that is not in the owner's list (a new brand) is sold with «Выберите цену» too.
+  function isFreeShampoo(product) {
+    const n = normName(product?.name);
+    return /шампун/.test(n) && !/одноразов/.test(n);
+  }
+  // «Шампунь»: one tile in the purchase window — it opens the shampoo assortment.
+  function groupOf(product) {
+    const info = productInfo(product);
+    if (info.entry && info.entry.group) return info.entry.group;
+    if (!info.entry && /шампун/.test(normName(product?.name))) return 'Шампунь';
+    return '';
+  }
+  // A product with several prices opens «Выберите цену»; addPurchase is called inside the tap
+  // (the cart takes the line right there).
+  function sellProduct(product) {
+    const prices = window.PAR_ORDO_PRICES;
+    const add = price => addPurchase({ name: product.name, price, productId: Number(product.id) });
+    const list = prices ? prices.choices(product) : [];
+    if (list.length > 1) { prices.pick(product, add); return; }
+    const price = list.length ? list[0].price : (product.price == null ? NaN : Number(product.price));
+    if (!Number.isInteger(price) || price < 0) { toast('Сначала укажите цену продажи товара.'); return; }
+    add(price);
+  }
   function renderAddProductGridSmart() {
     const root = $('#addProductGrid');
     if (!root) return;
@@ -983,19 +1002,44 @@
       root.innerHTML = '<div class="add-products-empty">В этой категории пока нет товаров.</div>';
       return;
     }
-    root.innerHTML = rows.map(product => `
+    const prices = window.PAR_ORDO_PRICES;
+    const groups = new Map();
+    const cells = [];
+    for (const product of rows) {
+      const group = prices ? groupOf(product) : '';
+      if (!group) { cells.push({ product }); continue; }
+      if (!groups.has(group)) { groups.set(group, []); cells.push({ group }); }
+      groups.get(group).push(product);
+    }
+    const priceLine = product => (prices ? prices.priceText(product) : (product.price == null ? 'Цена не указана' : safeMoney(product.price)));
+    root.innerHTML = cells.map(cell => {
+      if (cell.group) {
+        const list = groups.get(cell.group);
+        const left = list.reduce((sum, product) => sum + available(product), 0);
+        return `
+      <article class="add-product-tile">
+        <button type="button" class="add-product pp-group" data-pp-group="${esc(cell.group)}" data-pp-group-ids="${list.map(product => Number(product.id)).join(',')}">
+          ${typeof productPhotoMarkup === 'function' ? productPhotoMarkup(list[0], 'picker-photo') : ''}
+          <span><b>${esc(cell.group)}<span class="pp-group-mark">${list.length} ${plural(list.length, 'вид', 'вида', 'видов')}</span></b><small>ассортимент · остаток ${left} шт.</small></span>
+        </button>
+      </article>`;
+      }
+      const product = cell.product;
+      return `
       <article class="add-product-tile">
         <button type="button" class="add-product" data-po-product="${Number(product.id)}">
           ${typeof productPhotoMarkup === 'function' ? productPhotoMarkup(product, 'picker-photo') : ''}
-          <span><b>${esc(product.name)}${productInfo(product).tag ? `<span class="po-co-tag">${esc(productInfo(product).tag)}</span>` : ''}</b><small>${product.price == null ? 'Цена не указана' : safeMoney(product.price)} · остаток ${available(product)} шт.</small></span>
+          <span><b>${esc(product.name)}${productInfo(product).tag ? `<span class="po-co-tag">${esc(productInfo(product).tag)}</span>` : ''}</b><small>${esc(priceLine(product))} · остаток ${available(product)} шт.</small></span>
         </button>
-      </article>`).join('');
-    $$('[data-po-product]', root).forEach(button => button.addEventListener('click', async () => {
+      </article>`;
+    }).join('');
+    $$('[data-po-product]', root).forEach(button => button.addEventListener('click', () => {
       const product = catalog().find(row => Number(row.id) === Number(button.dataset.poProduct));
-      if (!product) return;
-      const price = product.price == null ? NaN : Number(product.price);
-      if (!Number.isInteger(price) || price < 0) { toast('Сначала укажите цену продажи товара.'); return; }
-      await addPurchase({ name: product.name, price, productId: Number(product.id) });
+      if (product) sellProduct(product);
+    }));
+    $$('[data-pp-group]', root).forEach(button => button.addEventListener('click', () => {
+      const list = groups.get(button.dataset.ppGroup) || [];
+      if (prices && list.length) prices.openGroup(button.dataset.ppGroup, list, (product, price) => addPurchase({ name: product.name, price, productId: Number(product.id) }));
     }));
   }
 
@@ -1034,9 +1078,9 @@
     try {
       await loadFeatures();
       const server = SERVER_CATEGORY[category];
-      const body = features.displayCategory ? { category: server, displayCategory: category } : { category: server };
+      const body = features.displayCategory ? { category: server, displayCategory: server } : { category: server };
       await api(`/api/admin/products/${Number(product.id)}`, { method: 'PATCH', body: JSON.stringify(body) });
-      product.cat = features.displayCategory ? category : server;
+      product.cat = server;
       product.category = product.cat;
       if (typeof saveLocal === 'function') saveLocal();
       const now = suggestedCategory(product);
@@ -1074,6 +1118,10 @@
       const canEdit = ['admin', 'staff'].includes(role());
       const purchase = product.costPrice != null ? safeMoney(product.costPrice) : 'Не указана';
       const price = product.price == null ? '—' : safeMoney(product.price);
+      const priceList = window.PAR_ORDO_PRICES ? window.PAR_ORDO_PRICES.block(product, product._poFlagged) : '';
+      const multi = !!priceList && window.PAR_ORDO_PRICES.options(product.id).length > 0;
+      const priceCells = (canSeeCost && !multi ? `<div class="po-si-mobile-price"><small>Закупочная цена</small><b>${purchase}</b></div>` : '')
+        + (priceList ? '' : `<div class="po-si-mobile-price sale"><small>Цена продажи</small><b>${price}</b></div>`);
       const categoryControl = canEdit && !product._poListed ? `
         <label class="po-si-mobile-control-label">Категория товара
           <select data-po-category="${id}" aria-label="Категория товара ${esc(product.name)}">${categoryOptions(category)}</select>
@@ -1084,8 +1132,8 @@
         </label>
         <div class="po-si-mobile-action-grid">
           ${role() === 'admin' ? `<button type="button" class="po-si-action" data-po-edit-stock="${id}">Изменить остаток</button>` : ''}
-          <button type="button" class="po-si-action" data-po-edit-price="${id}">Изменить цену продажи</button>
-          ${canSeeCost ? `<button type="button" class="po-si-action" data-po-edit-cost="${id}">Изменить закупочную цену</button>` : ''}
+          ${multi ? (role() === 'admin' ? `<button type="button" class="po-si-action" data-pp-edit="${id}">Цены продажи и закуп</button>` : '') : `<button type="button" class="po-si-action" data-po-edit-price="${id}">Изменить цену продажи</button>`}
+          ${canSeeCost && !multi ? `<button type="button" class="po-si-action" data-po-edit-cost="${id}">Изменить закупочную цену</button>` : ''}
           <button type="button" class="po-si-action" data-po-edit-name="${id}">Изменить название</button>
         </div>` : '<div class="history-meta">Только просмотр</div>';
       return `<article class="po-si-mobile-product" data-po-mobile-product="${id}">
@@ -1099,17 +1147,15 @@
           </div>
           <span class="po-si-mobile-product-number">${product._poStock > 0 ? 'В наличии' : 'Нет остатка'} · #${index + 1}</span>
         </div>
-        ${role() === 'admin' && product._poMerge ? '<div class="po-co-free">Повтор «Шампунь VIKING FOR MEN» — объединяется в «Порядок каталога». <button type="button" data-po-open-order>Открыть</button></div>' : ''}
+        ${role() === 'admin' && product._poMerge ? `<div class="po-co-free">Повтор «${esc(product._poEntryLabel)}» — объединяется в «Порядок каталога». <button type="button" data-po-open-order>Открыть</button></div>` : ''}
         ${role() === 'admin' && !product._poListed ? '<div class="po-co-free">Этого товара нет в вашем списке. <button type="button" data-po-open-order>Убрать или переименовать</button></div>' : ''}
         <div class="po-si-mobile-metrics">
           <div class="po-si-mobile-metric"><b>${product._poStock.toLocaleString('ru-RU')} шт.</b><small>Остаток</small></div>
           <div class="po-si-mobile-metric sold"><b>${product._poSoldQty.toLocaleString('ru-RU')} шт.</b><small>Продано</small></div>
           <div class="po-si-mobile-metric amount"><b>${safeMoney(product._poRevenue)}</b><small>Продано на сумму</small></div>
         </div>
-        <div class="po-si-mobile-prices">
-          ${canSeeCost ? `<div class="po-si-mobile-price"><small>Закупочная цена</small><b>${purchase}</b></div>` : ''}
-          <div class="po-si-mobile-price sale"><small>Цена продажи</small><b>${price}</b></div>
-        </div>
+        ${priceCells ? `<div class="po-si-mobile-prices">${priceCells}</div>` : ''}
+        ${priceList ? `<div class="po-si-mobile-price-list">${priceList}</div>` : ''}
         <details class="po-si-mobile-actions">
           <summary><span>Управление товаром</span><span aria-hidden="true">⌄</span></summary>
           <div class="po-si-mobile-actions-body">${categoryControl}${inventoryControls}</div>
@@ -1123,8 +1169,10 @@
     const canSeeCost = role() === 'admin';
     const sorted = sortedRows(rows);
     const tableRows = sorted.map((product, index) => {
-      const purchase = canSeeCost && product.costPrice != null ? safeMoney(product.costPrice) : (canSeeCost ? '—' : 'Скрыто');
-      const price = product.price == null ? '—' : safeMoney(product.price);
+      const priceList = window.PAR_ORDO_PRICES ? window.PAR_ORDO_PRICES.block(product, product._poFlagged) : '';
+      const multi = !!priceList && window.PAR_ORDO_PRICES.options(product.id).length > 0;
+      const purchase = canSeeCost && multi ? 'по ценам' : (canSeeCost && product.costPrice != null ? safeMoney(product.costPrice) : (canSeeCost ? '—' : 'Скрыто'));
+      const price = priceList || (product.price == null ? '—' : safeMoney(product.price));
       const category = product._poCategory;
       const selector = ['admin', 'staff'].includes(role()) && !product._poListed
         ? `<select class="po-si-category-select" data-po-category="${Number(product.id)}" aria-label="Категория товара ${esc(product.name)}">${categoryOptions(category)}</select>`
@@ -1142,8 +1190,8 @@
         <td class="po-si-revenue">${safeMoney(product._poRevenue)}</td>
         <td>${selector}</td>
         <td><details class="po-si-actions"><summary>Действия ▾</summary><div class="po-si-row-actions">${stockActions}
-          ${['admin', 'staff'].includes(role()) ? `<button type="button" class="po-si-action" data-po-edit-price="${Number(product.id)}">Изменить цену</button><button type="button" class="po-si-action" data-po-edit-name="${Number(product.id)}">Изменить название</button>` : ''}
-          ${canSeeCost ? `<button type="button" class="po-si-action" data-po-edit-cost="${Number(product.id)}">Изменить закупку</button>` : ''}
+          ${multi ? (role() === 'admin' ? `<button type="button" class="po-si-action" data-pp-edit="${Number(product.id)}">Цены продажи и закуп</button>` : '') : ''}${['admin', 'staff'].includes(role()) && !multi ? `<button type="button" class="po-si-action" data-po-edit-price="${Number(product.id)}">Изменить цену</button><button type="button" class="po-si-action" data-po-edit-name="${Number(product.id)}">Изменить название</button>` : ''}
+          ${canSeeCost && !multi ? `<button type="button" class="po-si-action" data-po-edit-cost="${Number(product.id)}">Изменить закупку</button>` : ''}
         </div></details></td>
       </tr>`;
     }).join('');
@@ -1339,7 +1387,7 @@
   }
   function entryPrefill(layoutEntry) {
     if (layoutEntry.slot) return { category: layoutEntry.category, name: layoutEntry.base };
-    if (layoutEntry.base) return { category: layoutEntry.category, name: layoutEntry.base, variant: layoutEntry.variant };
+    // 5.1.0: there is no size / type field any more — the full name from the list («Одноразовые шорты — Взрослый»)
     return { category: layoutEntry.category, name: layoutEntry.label };
   }
   function addFromEntry(entryId) {
@@ -1650,7 +1698,8 @@
       render: renderInventorySmart, totals: inventoryTotals, paidSalesByProduct, suggestedCategory,
       categoryOf: suggestedCategory, layout: () => CATALOG_LAYOUT.map(([category, items]) => ({ category, items: items.map(item => ({ id: item.id, label: item.label, slot: !!item.slot })) })),
       plan: () => { const plan = layoutPlan(); return { renames: plan.renames.slice(), merges: plan.merges.slice(), free: plan.free.map(product => Number(product.id)), missing: plan.missing.map(item => item.label) }; },
-      openCatalogOrder, filters: ['all','in-stock','low-stock','out','sold'], sorting: ['manual','name','stock','sold','revenue']
+      openCatalogOrder, filters: ['all','in-stock','low-stock','out','sold'], sorting: ['manual','name','stock','sold','revenue'],
+      entryOf: product => { const info = productInfo(product); return info.entry ? { label: info.entry.label, prices: !!info.entry.prices, group: info.entry.group || '' } : null; }
     });
     loadFeatures();
     return true;

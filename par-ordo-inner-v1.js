@@ -6,6 +6,8 @@
        Да / Нет + comments) per closed shift; a chip on each day's column opens that day.
        1.0.3: the date chip opens the calendar on a computer too (showPicker); «По товарам»
        gets a filter: по количеству (most sold first) or по марже (most profit first).
+       1.0.4: a product sold at several prices («Выберите цену») shows «по ценам: 150 сом × 3 · …»;
+       the purchase price of such a line comes from the line, then from the price list.
    2 · База клиентов «Клуб · бонус 3%» — the club card, the 3% rule and every guest's bonus
        account in som (3% of all paid purchases).
    3 · Статистика товаров «Гонка + прибыль» — purchase / sale price / net profit per product,
@@ -28,7 +30,7 @@
   'use strict';
   if (window.PARORDOInner) return;
 
-  const VERSION = '1.0.3';
+  const VERSION = '1.0.4';
   const HOST = 'https://par-ordo-api.moimarketjibekjolu.workers.dev';
   const BONUS_RATE = 0.03;
   const reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -269,6 +271,12 @@
   const findProduct = (idx, id, name) => (id != null && idx.byId.get(String(id))) || idx.byName.get(lower(name)) || null;
   function costOf(it, idx) {
     if (validCost(it && it.costPrice)) return Number(it.costPrice);
+    // a price from «Выберите цену» has its own purchase price
+    try {
+      const pp = window.PAR_ORDO_PRICES;
+      const oc = pp && it && it.productId != null ? pp.costFor(it.productId, it.price) : null;
+      if (validCost(oc)) return Number(oc);
+    } catch (_) {}
     const p = findProduct(idx, it && it.productId, nameOf(it));
     return p && validCost(p.costPrice) ? Number(p.costPrice) : null;
   }
@@ -342,9 +350,13 @@
           if (sink) sink.products += p.amount;
           const prod = findProduct(ctx.idx, it.productId, nameOf(it));
           const key = prod ? 'id:' + prod.id : 'n:' + lower(nameOf(it));
-          const row = items.get(key) || { name: String((prod && prod.name) || nameOf(it) || 'Товар').trim() || 'Товар', qty: 0, rev: 0, cost: 0, costRev: 0, missQty: 0, bonus: 0 };
+          const row = items.get(key) || { name: String((prod && prod.name) || nameOf(it) || 'Товар').trim() || 'Товар', qty: 0, rev: 0, cost: 0, costRev: 0, missQty: 0, bonus: 0, byPrice: new Map() };
           row.qty += p.qty;
           row.rev += p.amount;
+          if (p.amount > 0) {
+            const unitPrice = Math.max(0, Math.round(Number(it.price || 0)));
+            row.byPrice.set(unitPrice, (row.byPrice.get(unitPrice) || 0) + p.qty);
+          }
           row.bonus += bz;
           const cost = costOf(it, ctx.idx);
           if (cost != null) { row.cost += cost * p.qty; row.costRev += p.amount; } else row.missQty += p.qty;
@@ -551,13 +563,21 @@
     box.innerHTML = rpGoods(RP.tog === 'a' ? RP.model.a : RP.model.b);
     $$('.rp-it', box).slice(0, 8).forEach((it, i) => A(it, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 40, easing: EASE.out }, 'rp'));
   }
+  function rpByPrice(r) {
+    const list = r.byPrice ? [...r.byPrice.entries()].sort((a, b) => a[0] - b[0]) : [];
+    return list.length > 1 ? `<div class="rp-byprice">по ценам: ${list.map(([price, qty]) => `<b>${num(price)} сом × ${qty}</b>`).join(' · ')}</div>` : '';
+  }
+  function rpPriceText(r, unit) {
+    const list = r.byPrice ? [...r.byPrice.keys()].sort((a, b) => a - b) : [];
+    return list.length > 1 ? `цена ${num(list[0])}–${num(list[list.length - 1])} сом` : `цена ${num(unit)} сом`;
+  }
   function rpGoods(m) {
     if (!m.rows.length) return `<div class="in-empty">Товаров за этот день не продано.</div>`;
     return '<div class="rp-mg">' + rpSortRows(m.rows).map(r => {
       const unit = r.qty ? Math.round(r.rev / r.qty) : 0;
       const bn = r.bonus ? ` · 🎁 бонус ${num(r.bonus)}` : '';
       if (r.missQty && !r.costRev && r.qty === r.missQty) {
-        return `<div class="rp-it"><div class="rp-itop"><b>${esc(r.name)} × ${r.qty}</b><em class="na">нет закупа</em></div><div class="rp-mbar"><i class="na">закупочная цена не указана</i></div><div class="rp-meta"><span>цена ${num(unit)} сом · выручка ${num(r.rev)}${bn}</span><span>прибыль <b class="na">—</b></span></div></div>`;
+        return `<div class="rp-it"><div class="rp-itop"><b>${esc(r.name)} × ${r.qty}</b><em class="na">нет закупа</em></div><div class="rp-mbar"><i class="na">закупочная цена не указана</i></div><div class="rp-meta"><span>${rpPriceText(r, unit)} · выручка ${num(r.rev)}${bn}</span><span>прибыль <b class="na">—</b></span></div>${rpByPrice(r)}</div>`;
       }
       const costUnit = r.qty - r.missQty > 0 ? r.cost / (r.qty - r.missQty) : 0;
       const pr = r.costRev - r.cost;
@@ -567,7 +587,7 @@
       }
       const cw = Math.max(8, Math.min(92, r.costRev > 0 ? pct(r.cost, r.costRev) : 92));
       const star = r.missQty ? `<em class="na">${r.missQty} шт. без закупа</em>` : `<em${pr < 0 ? ' class="neg"' : ''}>${pct(pr, r.costRev)}%</em>`;
-      return `<div class="rp-it"><div class="rp-itop"><b>${esc(r.name)} × ${r.qty}</b>${star}</div><div class="rp-mbar"><i class="c" style="width:${cw}%">закуп ${num(costUnit)}</i><i class="p${unit - costUnit < 0 ? ' neg' : ''}" style="width:${100 - cw}%">${sgn(unit - costUnit)}</i></div><div class="rp-meta"><span>цена ${num(unit)} сом · выручка ${num(r.rev)}${bn}</span><span>прибыль <b${pr < 0 ? ' class="neg"' : ''}>${sgn(pr)}</b></span></div></div>`;
+      return `<div class="rp-it"><div class="rp-itop"><b>${esc(r.name)} × ${r.qty}</b>${star}</div><div class="rp-mbar"><i class="c" style="width:${cw}%">закуп ${num(costUnit)}</i><i class="p${unit - costUnit < 0 ? ' neg' : ''}" style="width:${100 - cw}%">${sgn(unit - costUnit)}</i></div><div class="rp-meta"><span>${rpPriceText(r, unit)} · выручка ${num(r.rev)}${bn}</span><span>прибыль <b${pr < 0 ? ' class="neg"' : ''}>${sgn(pr)}</b></span></div>${rpByPrice(r)}</div>`;
     }).join('') + '</div>';
   }
   function rpDayParts(S) {

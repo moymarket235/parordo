@@ -4,7 +4,7 @@
    Примеры: «3 браслет активный кыл», «Вход взрослый кош», «Бирге жарма кош», «5 номерге 2 кола», «Отмена». */
 (function () {
   'use strict';
-  const VERSION = '3.0.2';
+  const VERSION = '3.0.3';
   const MANAGER_ROOM = Number(window.PAR_ORDO_MANAGER_ROOM) || 25; // браслет руководителя: без лимита времени, не объявляется
 
   /* =====================================================================
@@ -1217,6 +1217,8 @@
     else {
       const p = productOf(it);
       if (!p) return { ok: false, reason: 'Товар не найден в каталоге' };
+      const several = window.PAR_ORDO_PRICES ? window.PAR_ORDO_PRICES.choices(p) : [];
+      if (several.length > 1) return { ok: false, reason: `У товара несколько цен (${several.map(o => o.price).join(' / ')} сом) — выберите цену в «＋ Покупка»` };
       const price = p.price == null ? NaN : Number(p.price);
       if (!Number.isInteger(price) || price < 0) return { ok: false, reason: 'У товара нет цены — укажите цену в «Товары»' };
       payload = { name: p.name, price, productId: Number(p.id) };
